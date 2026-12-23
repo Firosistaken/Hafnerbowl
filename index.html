@@ -301,6 +301,18 @@ button{font:inherit;color:inherit}
   .x-endtab td:first-child, .x-endtab th:first-child, .x-endtab td:nth-child(2), .x-endtab th:nth-child(2) { text-align: left !important; }
   .x-ep1 { font-weight: 700; } .x-ep10 { color: var(--color-bad); font-weight: 600; }
   .x-endtab td.x-epnote { text-align: left !important; white-space: normal; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+  /* Auswahl einklappbar (v. a. am Handy) */
+  .hb-filter[hidden] { display: none !important; }
+  .hbx-tabrow { display: flex; align-items: center; gap: var(--cds-gap-sm); }
+  .hbx-tabrow .hbx-tabs { flex: 1 1 auto; min-width: 0; }
+  .hb-ftoggle { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: var(--cds-font-size-body); color: var(--color-fg); background-color: var(--color-panel); border: 1px solid var(--color-border-line); border-left: 4px solid var(--hb-accent, var(--color-fg)); border-radius: var(--cds-radius); padding: 4px 10px; cursor: pointer; white-space: nowrap; }
+  .hb-ftoggle:hover { background-color: var(--color-bg); }
+  .hb-fkurz { display: inline-flex; align-items: center; gap: 6px; font-weight: var(--cds-font-weight-medium); }
+  .hb-fkurz img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
+  .hb-chev { color: var(--color-fg-muted); font-size: 0.85em; }
+  @media (max-width: 700px) { .hbx-bar { padding: 4px 0; } .hb-ftoggle { padding: 4px 8px; } }
+  .mu-kurz { display: none; }
+  @media (max-width: 700px) { .mu-lang { display: none; } .mu-kurz { display: inline; } }
 </style>
 </head>
 <body>
@@ -318,7 +330,7 @@ button{font:inherit;color:inherit}
   </header>
 
   <div class="hbx-bar" id="filter">
-    <div class="hb-controls hb-filter">
+    <div class="hb-controls hb-filter" id="hb-filterbox">
       <span class="hb-filtertitle">Auswahl</span>
       <div class="hb-grp"><span class="hb-grplab">Team</span>
         <div class="hb-teams" role="group" aria-label="Team hervorheben" data-draw="teamwahl" data-source="wochen"></div>
@@ -328,6 +340,8 @@ button{font:inherit;color:inherit}
         <div class="hb-seg" role="group" aria-label="Zeitraum" data-draw="phasewahl"></div>
       </div>
     </div>
+    <div class="hbx-tabrow">
+    <button type="button" class="hb-ftoggle" aria-expanded="true" aria-controls="hb-filterbox" title="Auswahl ein- oder ausklappen"><span class="hb-fkurz" data-draw="auswahlkurz">—</span><span class="hb-chev" aria-hidden="true">▴</span></button>
     <div class="hbx-tabs" role="tablist" aria-label="Bereiche">
       <button class="hbx-tab" role="tab" data-tab="uebersicht">Übersicht</button>
       <button class="hbx-tab" role="tab" data-tab="ranking">Tabelle</button>
@@ -339,6 +353,7 @@ button{font:inherit;color:inherit}
       <button class="hbx-tab" role="tab" data-tab="draft">Draft</button>
       <button class="hbx-tab" role="tab" data-tab="glueck">Glück &amp; Pech</button>
       <button class="hbx-tab" role="tab" data-tab="regelwerk">Regelwerk</button>
+    </div>
     </div>
   </div>
 
@@ -718,7 +733,7 @@ window.dash = (() => {
     _boot: () => {
       renderAll(); notify();
       // ausgeblendete Reiter zeichnen, sobald sie sichtbar werden
-      new MutationObserver((ms) => { if (ms.some((m) => m.target.classList && m.target.classList.contains('hbx-sec'))) schedule(); }).observe(document.getElementById('dash-root'), {attributes: true, attributeFilter: ['hidden'], subtree: true});
+      new MutationObserver((ms) => { if (ms.some((m) => m.target.classList && (m.target.classList.contains('hbx-sec') || m.target.id === 'hb-filterbox'))) schedule(); }).observe(document.getElementById('dash-root'), {attributes: true, attributeFilter: ['hidden'], subtree: true});
       let w = window.innerWidth;
       addEventListener('resize', () => { if (Math.abs(window.innerWidth - w) > 20) { w = window.innerWidth; schedule(); } });
     },
@@ -1077,6 +1092,26 @@ window.dash = (() => {
   for (const t of hbTabs()) t.addEventListener('click', () => hbOpen(t.dataset.tab));
   hbOpen((location.hash || '').replace('#', '') || 'uebersicht');
 
+  // Auswahl (Team/Saison) ein- und ausklappen; am Handy anfangs eingeklappt, Wahl wird gemerkt
+  {
+    const box = document.getElementById('hb-filterbox');
+    const btn = document.querySelector('.hb-ftoggle');
+    if (box && btn) {
+      const setz = (offen) => {
+        box.hidden = !offen;
+        btn.setAttribute('aria-expanded', offen ? 'true' : 'false');
+        const ch = btn.querySelector('.hb-chev'); if (ch) ch.textContent = offen ? '▴' : '▾';
+      };
+      let gemerkt = null;
+      try { gemerkt = localStorage.getItem('hb-auswahl-offen'); } catch (e) { /* kein Speicher */ }
+      setz(gemerkt === null ? window.innerWidth > 700 : gemerkt === '1');
+      btn.addEventListener('click', () => {
+        const offen = box.hidden; setz(offen);
+        try { localStorage.setItem('hb-auswahl-offen', offen ? '1' : '0'); } catch (e) { /* kein Speicher */ }
+      });
+    }
+  }
+
   // Akzentfarbe: Logofarbe des gewählten Teams, sonst Standard
   window.hbAkzent = () => { const t = dash.params().team; const c = t && window.hbTeamFarbe(t); return c && c.startsWith('#') ? c : dash.colors[0]; };
   // Knopfleiste statt Auswahlliste
@@ -1222,6 +1257,15 @@ window.dash = (() => {
   })[window.hbPhase()];
   dash.draw('phasewahl', (sel) => {
     window.hbSeg(sel, [['Regular Season', 'rs'], ['Playoffs', 'po'], ['Gesamte Saison', 'gesamt']], window.hbPhase(), (val) => dash.setParams({phase: val}));
+  });
+  dash.draw('auswahlkurz', (el) => {
+    const p = dash.params(); const t = p.team || '';
+    const s = !p.saison || p.saison === 'alle' ? 'Alle' : String(p.saison);
+    const ph = { rs: 'Regular Season', po: 'Playoffs', gesamt: 'Gesamt' }[window.hbPhase()] || '';
+    const teile = [];
+    if (t) { const img = window.hbLogo(t); if (img) teile.push(img); }
+    teile.push(document.createTextNode((t ? (window.hbAbk[t] || t) + ' · ' : '') + s + ' · ' + ph));
+    el.replaceChildren(...teile);
   });
   dash.draw('zeitraumtext', (el) => { el.textContent = window.hbZeitraumText(); });
   dash.draw('tabhinweis', (el) => {
@@ -2300,7 +2344,11 @@ window.dash = (() => {
         const i = d.indexOf(r);
         const line = xEl('div', 'mu-line' + (r.ergebnis === 'S' ? ' mu-win' : ''));
         if (sel === r.team) line.classList.add('mu-sel');
-        line.append(xEl('span', 'po-seed', r.seed ? String(r.seed) : ''), xTeam(r.team));
+        const tsp = xTeam(r.team); tsp.title = r.team;
+        // Langer Name und Abkürzung; am schmalen Bildschirm nur die Abkürzung
+        const nm = tsp.lastChild;
+        if (nm && nm.nodeType === 3) nm.replaceWith(xEl('span', 'mu-lang', r.team), xEl('span', 'mu-kurz', window.hbAbk[r.team] || r.team));
+        line.append(xEl('span', 'po-seed', r.seed ? String(r.seed) : ''), tsp);
         const p = xMark(xEl('span', 'mu-pkt', f(r.punkte)), 'matchups_akt', 'punkte'); p.dataset.row = String(i);
         const bn = xMark(xEl('span', null, f(r.bestcase)), 'matchups_akt', 'bestcase'); bn.dataset.row = String(i);
         const b = xEl('span', 'mu-bc'); b.append('(', bn, ')');
