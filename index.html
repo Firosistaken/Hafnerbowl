@@ -315,6 +315,19 @@ button{font:inherit;color:inherit}
   @media (max-width: 700px) { .mu-lang { display: none; } .mu-kurz { display: inline; } }
   .mu-wtitel { font-weight: var(--cds-font-weight-medium); text-align: center; margin: var(--cds-gap-md) 0 var(--cds-gap-sm); }
   .mu-wtitel:first-child { margin-top: 0; }
+  .hb-summary { margin-top: var(--cds-gap-sm); background-color: var(--color-panel); border: 1px solid var(--color-border-line); border-left: 4px solid var(--hb-accent, var(--color-fg)); border-radius: var(--cds-radius); padding: var(--cds-pad-sm) var(--cds-pad-md); max-width: 60rem; }
+  .hb-summary > summary { cursor: pointer; display: flex; align-items: baseline; gap: var(--cds-gap-sm); flex-wrap: wrap; list-style: none; }
+  .hb-summary > summary::-webkit-details-marker { display: none; }
+  .hb-summary > summary::before { content: '▸'; color: var(--color-fg-muted); }
+  .hb-summary[open] > summary::before { content: '▾'; }
+  .hb-sumtitel { font-weight: var(--cds-font-weight-medium); font-size: calc(var(--cds-font-size-body) + 2px); }
+  .hb-sumsaison { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+  .hb-sumliste { list-style: none; margin: var(--cds-gap-sm) 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  .hb-sumliste li { display: grid; grid-template-columns: minmax(10em, 13em) minmax(0, max-content) 1fr; gap: var(--cds-gap-sm); align-items: center; padding: 4px 6px; border-radius: var(--cds-radius); }
+  .hb-sumkat { font-weight: var(--cds-font-weight-medium); }
+  .hb-sumwert { color: var(--color-fg-muted); }
+  .hb-sumliste li.hb-sumsel { background-color: color-mix(in srgb, var(--hb-tc) 18%, transparent); }
+  @media (max-width: 700px) { .hb-sumliste li { grid-template-columns: max-content 1fr; column-gap: var(--cds-gap-sm); row-gap: 0; padding: 6px; } .hb-sumkat { grid-column: 1 / -1; } .hb-sumliste li + li { border-top: 1px solid var(--color-border-line); } }
 </style>
 </head>
 <body>
@@ -328,7 +341,10 @@ button{font:inherit;color:inherit}
       <span class="hb-stand" data-source="wochen" data-draw="kopf_stand">—</span>
     </div>
     <div class="hb-ansicht" data-draw="kopf_team">—</div>
-    <p class="hb-lead" id="fazit-satz">In <span data-draw="saisonlabel">—</span> stellt <b data-source="fazit" data-field="eff_team" data-row="0" data-draw="fz_effteam">—</b> am effizientesten auf (<span data-source="fazit" data-field="eff_wert" data-row="0" data-draw="fz_effwert">—</span> % des BestCase). <b data-source="fazit" data-field="versch_team" data-row="0" data-draw="fz_verschteam">—</b> lässt mit Ø <span data-source="fazit" data-field="versch_wert" data-row="0" data-draw="fz_verschwert">—</span> Punkten pro Woche am meisten auf der Bank liegen, und <b data-source="fazit" data-field="glueck_team" data-row="0" data-draw="fz_glueckteam">—</b> hat das meiste Spielplan-Glück (<span data-source="fazit" data-field="glueck_wert" data-row="0" data-draw="fz_glueckwert">—</span> Siege über Erwartung).</p>
+    <details class="hb-summary" id="season-summary">
+      <summary><span class="hb-sumtitel">Season Summary</span><span class="hb-sumsaison" data-draw="sumsaison">—</span></summary>
+      <div class="hb-sumbox" data-source="summary" data-draw="summary_liste">—</div>
+    </details>
   </header>
 
   <div class="hbx-bar" id="filter">
@@ -731,7 +747,11 @@ window.dash = (() => {
     resetParams: () => { params = Object.assign({}, window.HB_PARAMS || {}); for (const k in cache) delete cache[k]; renderAll(); notify(); },
     onData: (fn) => { listeners.push(fn); },
     refresh: () => {},
-    setLink: (id) => { try { history.replaceState(null, '', '#' + id); } catch (e) {} },
+    setLink: (id) => {
+      // Erst nach dem Laden setzen: sonst springt der Browser beim Laden zum Abschnitt und die Überschrift ist weg
+      const set = () => { try { history.replaceState(null, '', id === 'uebersicht' ? location.pathname + location.search : '#' + id); } catch (e) {} };
+      if (document.readyState === 'complete') set(); else addEventListener('load', () => setTimeout(set, 0), {once: true});
+    },
     _boot: () => {
       renderAll(); notify();
       // ausgeblendete Reiter zeichnen, sobald sie sichtbar werden
@@ -803,10 +823,10 @@ window.dash = (() => {
   };
 
   dash.calc('ranking', {
-    inputs: ['wochen', 'bilanz_excel'],
+    inputs: ['wochen', 'bilanz_excel', 'endplatz'],
     title: 'Tabelle & Coaching-Ranking',
     description: 'Pro Team für Saison und Zeitraum: Bilanz, Ø Punkte, Ø BestCase, Effizienz, Bank-Punkte, All-Play und Glück. Playoffs = Woche 14–17. Bilanz der Playoffs aus den nachgerechneten Spielen (2023 obere Playoffs, 2024, 2026), sonst aus dem Blatt Billanzen (Saison minus Regular Season); 2021 nur bei „Gesamte Saison“ (nur Siege, keine Punkte). All-Play und Glück immer aus der Regular Season.',
-    fn: (wochen, bilanz) => {
+    fn: (wochen, bilanz, endplatz) => {
       const s = dash.params().saison, ph = window.hbPhase();
       const rs = window.hbRows(wochen, s, 'rs');
       const rows = window.hbRows(wochen, s);
@@ -838,7 +858,11 @@ window.dash = (() => {
           glueck_rs: rv.length ? Math.round((rsSiege - erwartet) * 10) / 10 : null};
       }).filter((r) => r.spiele || r.punkte_avg != null);
       out.sort((a, b) => b.siege - a.siege || a.niederlagen - b.niederlagen || (b.punkte_avg || 0) - (a.punkte_avg || 0));
-      out.forEach((r, i) => { r.rang = i + 1; });
+      // Abgeschlossene Saison bei „Gesamte Saison“: Reihenfolge nach der Endplatzierung (auch wenn die Bilanz schlechter ist)
+      const ep = ph === 'gesamt' && s && s !== 'alle' ? new Map((endplatz || []).filter((r) => String(r.saison) === String(s)).map((r) => [r.team, +r.platz])) : new Map();
+      const nachEnd = ep.size >= out.length && out.every((r) => ep.has(r.team));
+      if (nachEnd) out.sort((a, b) => ep.get(a.team) - ep.get(b.team));
+      out.forEach((r, i) => { r.rang = nachEnd ? ep.get(r.team) : i + 1; r.nach_endplatz = nachEnd; });
       return out;
     },
   });
@@ -873,6 +897,43 @@ window.dash = (() => {
       const e = d3.greatest(mit('effizienz'), (r) => r.effizienz), v = d3.greatest(mit('verschenkt_avg'), (r) => r.verschenkt_avg), g = d3.greatest(mit('glueck_rs'), (r) => r.glueck_rs);
       if (!e) return [];
       return [{eff_team: e.team, eff_wert: e.effizienz, versch_team: v.team, versch_wert: v.verschenkt_avg, glueck_team: g ? g.team : null, glueck_wert: g ? g.glueck_rs : null}];
+    },
+  });
+
+  dash.calc('summary', {
+    inputs: ['ranking', 'kpi', 'kassiert_max', 'moves', 'endplatz'],
+    title: 'Season Summary',
+    description: 'Kurzfassung der Auswahl: Meister und Löffelbowl (abgeschlossene Saison), bestes und schlechtestes Coaching (Effizienz), meiste Bank-Punkte, Topscorer (Ø Punkte), stärkster Kader (Ø BestCase), meiste Punkte kassiert, Spielplan-Glück und -Pech (Regular Season), beste Woche; für 2026 auch verletzungsbedingte Abgaben und Transaktionen ab Woche 7.',
+    fn: (ranking, kpi, kassiert, moves, endplatz) => {
+      const s = dash.params().saison, alle = !s || s === 'alle';
+      const out = [];
+      const add = (kat, team, wert) => { if (team) out.push({kat, team, wert}); };
+      const mit = (f) => (ranking || []).filter((r) => r[f] != null);
+      if (!alle) {
+        const ep = (endplatz || []).filter((r) => String(r.saison) === String(s));
+        const p1 = ep.find((r) => +r.platz === 1), p10 = ep.find((r) => +r.platz === 10);
+        if (p1) add('Meister', p1.team, 'Platz 1 nach den Playoffs');
+        if (p10) add('Löffelbowl-Verlierer', p10.team, 'Platz 10, kocht beim nächsten Treffen');
+      }
+      const best = (f, fn) => fn(mit(f), (r) => r[f]);
+      const f1 = window.hbF1, f2 = window.hbF2, sg = window.hbSigned;
+      let r = best('effizienz', d3.greatest); if (r) add('Bestes Coaching', r.team, f1(r.effizienz) + ' % des BestCase aufgestellt');
+      r = best('effizienz', d3.least); if (r) add('Schlechtestes Coaching', r.team, 'nur ' + f1(r.effizienz) + ' % des BestCase aufgestellt');
+      r = best('verschenkt_avg', d3.greatest); if (r) add('Meiste Punkte auf der Bank', r.team, 'Ø ' + f1(r.verschenkt_avg) + ' Punkte pro Woche');
+      r = best('punkte_avg', d3.greatest); if (r) add('Topscorer', r.team, 'Ø ' + f2(r.punkte_avg) + ' Punkte pro Woche');
+      r = best('bestcase_avg', d3.greatest); if (r) add('Stärkster Kader', r.team, 'Ø ' + f2(r.bestcase_avg) + ' Punkte BestCase');
+      const k = (kassiert || [])[0]; if (k) add('Meiste Punkte kassiert', k.team, f2(k.punkte) + ' Gegnerpunkte');
+      r = best('glueck_rs', d3.greatest); if (r && r.glueck_rs > 0) add('Glückspilz', r.team, sg(r.glueck_rs) + ' Siege über Erwartung (Regular Season)');
+      r = best('glueck_rs', d3.least); if (r && r.glueck_rs < 0) add('Pechvogel', r.team, sg(r.glueck_rs) + ' Siege unter Erwartung (Regular Season)');
+      const kp = (kpi || [])[0]; if (kp && kp.top_team) add('Beste Woche', kp.top_team, f2(kp.top_punkte) + ' Punkte · ' + kp.top_label);
+      if (alle || String(s) === '2026') {
+        const mv = moves || [];
+        const verl = d3.greatest(d3.rollups(mv.filter((m) => m.wertung === 'gratis'), (v) => v.length, (m) => m.team), (d) => d[1]);
+        if (verl) add('Meiste Verletzungen', verl[0], verl[1] + ' verletzte Spieler abgegeben (2026 ab Woche 7)');
+        const akt = d3.greatest(d3.rollups(mv, (v) => v.length, (m) => m.team), (d) => d[1]);
+        if (akt) add('Aktivster am Waiver', akt[0], akt[1] + ' Transaktionen (2026 ab Woche 7)');
+      }
+      return out;
     },
   });
 
@@ -1201,21 +1262,31 @@ window.dash = (() => {
   });
 
   // Satz und Kacheln
-  dash.draw('saisonlabel', (el) => {
+  dash.draw('sumsaison', (el) => {
     const s = dash.params().saison;
-    el.textContent = !s || s === 'alle' ? 'allen Saisons (2022–2026)' : 'der Saison ' + s;
+    const ph = {rs: 'Regular Season', po: 'Playoffs', gesamt: 'Gesamte Saison'}[window.hbPhase()] || '';
+    el.textContent = (!s || s === 'alle' ? 'Alle Saisons' : 'Saison ' + s) + ' · ' + ph;
+  });
+  dash.draw('summary_liste', (box) => {
+    if (!ok('summary')) { box.textContent = '—'; return; }
+    const d = dash.data('summary').data, sel = dash.params().team;
+    if (!d.length) { box.textContent = 'Für diese Auswahl gibt es keine Daten.'; return; }
+    const ul = document.createElement('ul'); ul.className = 'hb-sumliste';
+    for (const r of d) {
+      const li = document.createElement('li');
+      if (sel && r.team === sel) { li.classList.add('hb-sumsel'); li.style.setProperty('--hb-tc', window.hbTeamFarbe(sel)); }
+      const k = document.createElement('span'); k.className = 'hb-sumkat'; k.textContent = r.kat;
+      const w = document.createElement('span'); w.className = 'hb-sumwert'; w.textContent = r.wert;
+      li.append(k, window.hbTeamSpan(r.team), w);
+      ul.append(li);
+    }
+    box.replaceChildren(ul);
   });
   const txt = (name, id, f, fmt) => dash.draw(name, (el) => {
     const v = row0(id, f);
     el.textContent = v == null ? '—' : fmt ? fmt(v) : v;
     el.classList.toggle('dash-skeleton', dash.data(id).status === 'loading');
   });
-  txt('fz_effteam', 'fazit', 'eff_team');
-  txt('fz_effwert', 'fazit', 'eff_wert', window.hbF1);
-  txt('fz_verschteam', 'fazit', 'versch_team');
-  txt('fz_verschwert', 'fazit', 'versch_wert', window.hbF1);
-  txt('fz_glueckteam', 'fazit', 'glueck_team');
-  txt('fz_glueckwert', 'fazit', 'glueck_wert', window.hbSigned);
   txt('kpi_punkte', 'kpi', 'punkte_avg', window.hbF2);
   txt('kpi_bc', 'kpi', 'bestcase_avg', window.hbF2);
   txt('kpi_eff', 'kpi', 'effizienz', window.hbF1);
@@ -1263,7 +1334,7 @@ window.dash = (() => {
   dash.draw('auswahlkurz', (el) => {
     const p = dash.params(); const t = p.team || '';
     const s = !p.saison || p.saison === 'alle' ? 'Alle' : String(p.saison);
-    const ph = { rs: 'Regular Season', po: 'Playoffs', gesamt: 'Gesamt' }[window.hbPhase()] || '';
+    const ph = { rs: 'RS', po: 'PS', gesamt: 'All' }[window.hbPhase()] || '';
     const teile = [];
     if (t) { const img = window.hbLogo(t); if (img) teile.push(img); }
     teile.push(document.createTextNode((t ? (window.hbAbk[t] || t) + ' · ' : '') + s + ' · ' + ph));
@@ -1274,7 +1345,8 @@ window.dash = (() => {
     const ph = window.hbPhase();
     el.textContent = ph === 'rs' ? 'Nur Regular Season (2022: W1–18, ab 2023: W1–13).'
       : (ph === 'po' ? 'Nur Playoffs, Woche 14–17 (ab 2023). ' : 'Regular Season und Playoffs zusammen; bei „Alle“ inkl. 2021 (nur Siege, keine Punkte). ')
-        + 'Playoff-Bilanz aus den nachgerechneten Spielen (2023 obere Playoffs, 2024, 2026), sonst aus deinem Blatt „Billanzen“. All-Play und Glück bleiben Regular Season.';
+        + 'Playoff-Bilanz aus den nachgerechneten Spielen (2023 obere Playoffs, 2024, 2026), sonst aus deinem Blatt „Billanzen“. All-Play und Glück bleiben Regular Season.'
+      + (ph === 'gesamt' && dash.params().saison && dash.params().saison !== 'alle' && ok('ranking') && (dash.data('ranking').data[0] || {}).nach_endplatz ? ' Abgeschlossene Saison: sortiert nach der Endplatzierung, auch wenn die Bilanz einmal schlechter ist.' : '');
   });
   dash.draw('rankingtabelle', (tb) => {
     const tbl = tb.closest('table');
