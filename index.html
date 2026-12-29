@@ -333,6 +333,13 @@ button{font:inherit;color:inherit}
   .hb-stand { font-size: var(--cds-font-size-caption); font-weight: normal; color: var(--color-fg-muted); margin-left: 6px; }
   .mu-card.mu-loeffel { border: 2px solid #c8892b; background-color: color-mix(in srgb, #c8892b 12%, var(--color-panel)); }
   .mu-lbtitel { font-weight: var(--cds-font-weight-medium); font-size: calc(var(--cds-font-size-caption) + 2px); color: var(--color-fg); }
+  .mu-card.mu-gross { flex: 0 1 calc((100% - var(--cds-gap-md)) / 2); padding: var(--cds-pad-md); border-width: 2px; }
+  .mu-card.mu-gross .mu-line { font-size: calc(var(--cds-font-size-body) + 3px); padding: 4px 0; }
+  .mu-card.mu-gross .mu-line img { width: 30px; height: 30px; }
+  .mu-card.mu-gross .po-mtitle { font-size: calc(var(--cds-font-size-caption) + 2px); font-weight: var(--cds-font-weight-medium); color: var(--color-fg); }
+  .mu-card.mu-finale { border-color: #d4a017; background-color: color-mix(in srgb, #d4a017 12%, var(--color-panel)); }
+  .mu-card.mu-finale .po-mtitle::before { content: '🏆 '; }
+  .mu-card.mu-finale.hb-tsel, .mu-card.mu-loeffel.hb-tsel { border-color: var(--hb-tc); }
 </style>
 </head>
 <body>
@@ -2483,7 +2490,7 @@ window.dash = (() => {
   dash.calc('matchups_akt', {
     inputs: ['matchups', 'po_seeds', 'po_baum'],
     title: 'Matchups aktuelle und letzte Woche',
-    description: 'Spiele der aktuellen Woche (neueste Woche aus Sleeper, Punkte leer solange nicht gespielt) und der Woche davor, mit Punkten und BestCase. Runde aus der Setzliste: Platz 1–4 obere Playoffs, Platz 5–10 untere Playoffs; in Woche 17 Paarung und Runde der unteren Playoffs laut Ligaleiter (Spalte runde). Sortiert: aktuelle Woche zuerst, je Woche untere Playoffs vor den oberen.',
+    description: 'Spiele der aktuellen Woche (neueste Woche aus Sleeper, Punkte leer solange nicht gespielt) und der Woche davor, mit Punkten und BestCase. Runde aus der Setzliste: Platz 1–4 obere Playoffs, Platz 5–10 untere Playoffs; in Woche 17 Paarung und Runde der unteren Playoffs laut Ligaleiter (Spalte runde). Sortiert: aktuelle Woche zuerst, je Woche zuerst die oberen Playoffs (Finale vor Platz 3), dann die unteren.',
     fn: (mu0, seeds, baum) => {
       const zahl = (v) => (v === '' || v == null || isNaN(+v) || +v === 0 ? null : +v);
       const inSpiel = (id, a, b) => { const t = baum.filter((r) => r.spiel === id).map((r) => r.team); return t.includes(a) && t.includes(b); };
@@ -2512,8 +2519,8 @@ window.dash = (() => {
             ergebnis: gespielt ? (t.punkte > o.punkte ? 'S' : t.punkte < o.punkte ? 'N' : 'U') : ''});
         }
       }
-      // aktuelle Woche zuerst; je Woche untere Playoffs zuerst, Halbfinale/Finale/Platz 3 darunter
-      return out.sort((x, y) => (x.art === y.art ? 0 : x.art === 'aktuell' ? -1 : 1) || x.oben - y.oben || x.pseed - y.pseed || x.spiel - y.spiel || (x.seed || 99) - (y.seed || 99));
+      // aktuelle Woche zuerst; je Woche oben Finale/Halbfinale und Platz 3 (groß), darunter die unteren Playoffs
+      return out.sort((x, y) => (x.art === y.art ? 0 : x.art === 'aktuell' ? -1 : 1) || y.oben - x.oben || (/^Finale/.test(y.runde) - /^Finale/.test(x.runde)) || x.pseed - y.pseed || x.spiel - y.spiel || (x.seed || 99) - (y.seed || 99));
     }
   });
   dash.draw('mu_titel', (el) => {
@@ -2532,6 +2539,8 @@ window.dash = (() => {
       for (const [spiel, g] of d3.group(dw, (r) => r.spiel)) {
         const card = xEl('div', 'mu-card');
         if (sel && g.some((r) => r.team === sel)) { card.classList.add('hb-tsel'); card.style.setProperty('--hb-tc', window.hbTeamFarbe(sel)); }
+        if (g[0].oben) card.classList.add('mu-gross');
+        if (/^Finale/.test(g[0].runde)) card.classList.add('mu-finale');
         if (/^Löffelbowl$/.test(g[0].runde)) { card.classList.add('mu-loeffel'); card.append(xEl('div', 'po-mtitle mu-lbtitel', '🥄 Löffelbowl · Platz 9/10')); }
         else card.append(xEl('div', 'po-mtitle', g[0].runde));
         g.forEach((r) => {
